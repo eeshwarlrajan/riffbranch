@@ -1,0 +1,344 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public musician display profile without email or private contact info.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "photoUrl", "updatedAt"]
+    },
+    "UserPrivateAccount": {
+      "title": "UserPrivateAccount",
+      "description": "Private account record storing user email, strictly readable only by the account owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "Band": {
+      "title": "Band",
+      "description": "Shared songwriting workspace for a band or writing partners.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "inviteCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 20,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "ownerId", "inviteCode", "createdAt", "updatedAt"]
+    },
+    "BandInvite": {
+      "title": "BandInvite",
+      "description": "Exact-code invite lookup document so users can join a band without scanning all bands.",
+      "type": "object",
+      "properties": {
+        "inviteCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 20,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "bandId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bandName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["inviteCode", "bandId", "bandName", "ownerId", "createdAt"]
+    },
+    "BandMember": {
+      "title": "BandMember",
+      "description": "Revocable membership record governing access to a band's songs and live presence.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "member"]
+        },
+        "inviteCode": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^[A-Z0-9]*$"
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "photoUrl", "role", "inviteCode", "joinedAt"]
+    },
+    "UserMembership": {
+      "title": "UserMembership",
+      "description": "Index of bands a user belongs to for direct sidebar loading.",
+      "type": "object",
+      "properties": {
+        "bandId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bandName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "member"]
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["bandId", "bandName", "role", "joinedAt"]
+    },
+    "Song": {
+      "title": "Song",
+      "description": "Shared song document containing metadata, alternate ideas, lyrics, notes, sheet metadata, and history checkpoints.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bandId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "genre": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "bpm": {
+          "type": "number"
+        },
+        "musicalKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "tuning": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "versions": {
+          "type": "array",
+          "description": "Bounded array (1 to 25) of song versions and alternate ideas."
+        },
+        "lastEditedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lastEditedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "bandId",
+        "title",
+        "genre",
+        "bpm",
+        "musicalKey",
+        "tuning",
+        "versions",
+        "lastEditedBy",
+        "lastEditedByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PresenceEntry": {
+      "title": "PresenceEntry",
+      "description": "Ephemeral presence showing which bandmates are viewing or editing a song right now.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "songId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "versionName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "isEditingLyrics": {
+          "type": "boolean"
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "photoUrl", "songId", "versionName", "isEditingLyrics", "lastSeenAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public musician display profile."
+    },
+    "/users/{userId}/private/account": {
+      "schema": { "$ref": "#/entities/UserPrivateAccount" },
+      "description": "Owner-only private account data containing email."
+    },
+    "/users/{userId}/memberships/{bandId}": {
+      "schema": { "$ref": "#/entities/UserMembership" },
+      "description": "Bands joined by the authenticated user."
+    },
+    "/bands/{bandId}": {
+      "schema": { "$ref": "#/entities/Band" },
+      "description": "Shared songwriting workspace for a band."
+    },
+    "/bands/{bandId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/BandMember" },
+      "description": "Revocable membership roster for the band."
+    },
+    "/bands/{bandId}/songs/{songId}": {
+      "schema": { "$ref": "#/entities/Song" },
+      "description": "Collaborative songs synced in real time across bandmates."
+    },
+    "/bands/{bandId}/presence/{memberId}": {
+      "schema": { "$ref": "#/entities/PresenceEntry" },
+      "description": "Live session presence for bandmates inside the workspace."
+    },
+    "/bandInvites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/BandInvite" },
+      "description": "Exact-code invite lookup preventing workspace enumeration."
+    }
+  }
+}

@@ -1,0 +1,377 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Global Helpers ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidInviteCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 20 && code.matches('^[A-Z0-9]+$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function bandPath(bandId) {
+      return /databases/$(database)/documents/bands/$(bandId);
+    }
+
+    function memberPath(bandId, uid) {
+      return /databases/$(database)/documents/bands/$(bandId)/members/$(uid);
+    }
+
+    function invitePath(code) {
+      return /databases/$(database)/documents/bandInvites/$(code);
+    }
+
+    function isBandMember(bandId) {
+      return isVerified() && exists(memberPath(bandId, request.auth.uid));
+    }
+
+    function isBandOwner(bandId) {
+      return isVerified()
+        && exists(bandPath(bandId))
+        && get(bandPath(bandId)).data.ownerId == request.auth.uid;
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'photoUrl', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoUrl', 'updatedAt'])
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && isValidString(data.displayName, 1, 60)
+        && isValidString(data.photoUrl, 0, 500)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateAccount(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && isValidString(data.email, 0, 200)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserMembership(data, bandId) {
+      return data.keys().hasAll(['bandId', 'bandName', 'role', 'joinedAt'])
+        && data.keys().hasOnly(['bandId', 'bandName', 'role', 'joinedAt'])
+        && data.bandId == bandId
+        && isValidId(data.bandId)
+        && isValidString(data.bandName, 1, 80)
+        && (data.role == 'owner' || data.role == 'member')
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidBand(data, bandId) {
+      return data.keys().hasAll(['id', 'name', 'ownerId', 'inviteCode', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'ownerId', 'inviteCode', 'createdAt', 'updatedAt'])
+        && data.id == bandId
+        && isValidId(data.id)
+        && isValidString(data.name, 1, 80)
+        && isValidId(data.ownerId)
+        && isValidInviteCode(data.inviteCode)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBandInvite(data, inviteCode) {
+      return data.keys().hasAll(['inviteCode', 'bandId', 'bandName', 'ownerId', 'createdAt'])
+        && data.keys().hasOnly(['inviteCode', 'bandId', 'bandName', 'ownerId', 'createdAt'])
+        && data.inviteCode == inviteCode
+        && isValidInviteCode(data.inviteCode)
+        && isValidId(data.bandId)
+        && isValidString(data.bandName, 1, 80)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBandMember(data, memberId) {
+      return data.keys().hasAll(['uid', 'displayName', 'photoUrl', 'role', 'inviteCode', 'joinedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoUrl', 'role', 'inviteCode', 'joinedAt'])
+        && data.uid == memberId
+        && isValidId(data.uid)
+        && isValidString(data.displayName, 1, 60)
+        && isValidString(data.photoUrl, 0, 500)
+        && (data.role == 'owner' || data.role == 'member')
+        && data.inviteCode is string
+        && data.inviteCode.size() <= 20
+        && data.inviteCode.matches('^[A-Z0-9]*$')
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidSong(data, bandId, songId) {
+      return data.keys().hasAll([
+          'id', 'bandId', 'title', 'genre', 'bpm', 'musicalKey',
+          'tuning', 'versions', 'lastEditedBy', 'lastEditedByName',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'bandId', 'title', 'genre', 'bpm', 'musicalKey',
+          'tuning', 'versions', 'lastEditedBy', 'lastEditedByName',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == songId
+        && isValidId(data.id)
+        && data.bandId == bandId
+        && isValidId(data.bandId)
+        && isValidString(data.title, 1, 120)
+        && isValidString(data.genre, 0, 60)
+        && (data.bpm is int || data.bpm is float)
+        && data.bpm >= 30 && data.bpm <= 260
+        && isValidString(data.musicalKey, 1, 40)
+        && isValidString(data.tuning, 1, 60)
+        && data.versions is list
+        && data.versions.size() >= 1 && data.versions.size() <= 25
+        && data.versions[0] is map
+        && data.lastEditedBy == request.auth.uid
+        && isValidId(data.lastEditedBy)
+        && isValidString(data.lastEditedByName, 1, 60)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPresence(data, memberId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'photoUrl', 'songId', 'versionName', 'isEditingLyrics', 'lastSeenAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'photoUrl', 'songId', 'versionName', 'isEditingLyrics', 'lastSeenAt'
+        ])
+        && data.uid == memberId
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && isValidString(data.displayName, 1, 60)
+        && isValidString(data.photoUrl, 0, 500)
+        && isValidString(data.songId, 0, 128)
+        && isValidString(data.versionName, 0, 80)
+        && data.isEditingLyrics is bool
+        && data.lastSeenAt is timestamp;
+    }
+
+    // ---- Users (Public Display Profile — No Email/PII) ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'updatedAt']);
+      allow delete: if false;
+
+      // Owner-only private account data (PII isolated)
+      match /private/account {
+        allow get: if isValidId(userId) && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && isOwner(userId)
+          && isValidPrivateAccount(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isOwner(userId)
+          && isValidPrivateAccount(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      // User's joined bands index
+      match /memberships/{bandId} {
+        allow get: if isValidId(userId) && isValidId(bandId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId)
+          && isValidId(bandId)
+          && isOwner(userId)
+          && isValidUserMembership(incoming(), bandId)
+          && incoming().joinedAt == request.time
+          && existsAfter(memberPath(bandId, userId));
+        allow update: if isValidId(userId)
+          && isValidId(bandId)
+          && isOwner(userId)
+          && isValidUserMembership(incoming(), bandId)
+          && incoming().bandId == existing().bandId
+          && incoming().role == existing().role
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['bandName']);
+        allow delete: if isValidId(userId) && isValidId(bandId) && isOwner(userId);
+      }
+    }
+
+    // ---- Band Invites (Exact Code Lookup Only) ----
+    match /bandInvites/{inviteCode} {
+      allow get: if isValidInviteCode(inviteCode) && isVerified();
+      allow list: if false;
+      allow create: if isValidInviteCode(inviteCode)
+        && isVerified()
+        && isValidBandInvite(incoming(), inviteCode)
+        && incoming().createdAt == request.time
+        && existsAfter(bandPath(incoming().bandId))
+        && getAfter(bandPath(incoming().bandId)).data.ownerId == request.auth.uid
+        && getAfter(bandPath(incoming().bandId)).data.inviteCode == inviteCode;
+      allow update: if false;
+      allow delete: if isValidInviteCode(inviteCode)
+        && isVerified()
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // ---- Shared Bands / Workspaces ----
+    match /bands/{bandId} {
+      allow get: if isValidId(bandId)
+        && isVerified()
+        && (existing().ownerId == request.auth.uid || isBandMember(bandId));
+      allow list: if isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(bandId)
+        && isVerified()
+        && isValidBand(incoming(), bandId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(memberPath(bandId, request.auth.uid));
+      allow update: if isValidId(bandId)
+        && isVerified()
+        && isValidBand(incoming(), bandId)
+        && existing().ownerId == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'inviteCode', 'updatedAt']);
+      allow delete: if isValidId(bandId)
+        && isVerified()
+        && existing().ownerId == request.auth.uid;
+
+      // Revocable Band Members (Master Gate)
+      match /members/{memberId} {
+        allow get: if isValidId(bandId) && isValidId(memberId) && isBandMember(bandId);
+        allow list: if isValidId(bandId) && isBandMember(bandId);
+        allow create: if isValidId(bandId)
+          && isValidId(memberId)
+          && isOwner(memberId)
+          && isValidBandMember(incoming(), memberId)
+          && incoming().joinedAt == request.time
+          && (
+            (
+              incoming().role == 'owner'
+              && existsAfter(bandPath(bandId))
+              && getAfter(bandPath(bandId)).data.ownerId == request.auth.uid
+            )
+            || (
+              incoming().role == 'member'
+              && isValidInviteCode(incoming().inviteCode)
+              && exists(invitePath(incoming().inviteCode))
+              && get(invitePath(incoming().inviteCode)).data.bandId == bandId
+              && exists(bandPath(bandId))
+              && get(bandPath(bandId)).data.inviteCode == incoming().inviteCode
+            )
+          );
+        allow update: if isValidId(bandId)
+          && isValidId(memberId)
+          && isOwner(memberId)
+          && isBandMember(bandId)
+          && isValidBandMember(incoming(), memberId)
+          && incoming().uid == existing().uid
+          && incoming().role == existing().role
+          && incoming().inviteCode == existing().inviteCode
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl']);
+        allow delete: if isValidId(bandId)
+          && isValidId(memberId)
+          && isVerified()
+          && existing().role != 'owner'
+          && (request.auth.uid == memberId || isBandOwner(bandId));
+      }
+
+      // Shared Songs (Real-time sync via onSnapshot)
+      match /songs/{songId} {
+        allow get: if isValidId(bandId) && isValidId(songId) && isBandMember(bandId);
+        allow list: if isValidId(bandId) && isBandMember(bandId);
+        allow create: if isValidId(bandId)
+          && isValidId(songId)
+          && isBandMember(bandId)
+          && isValidSong(incoming(), bandId, songId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(bandId)
+          && isValidId(songId)
+          && isBandMember(bandId)
+          && isValidSong(incoming(), bandId, songId)
+          && incoming().id == existing().id
+          && incoming().bandId == existing().bandId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'genre', 'bpm', 'musicalKey', 'tuning',
+            'versions', 'lastEditedBy', 'lastEditedByName', 'updatedAt'
+          ]);
+        allow delete: if isValidId(bandId) && isValidId(songId) && isBandMember(bandId);
+      }
+
+      // Live Session Presence
+      match /presence/{memberId} {
+        allow get: if isValidId(bandId) && isValidId(memberId) && isBandMember(bandId);
+        allow list: if isValidId(bandId) && isBandMember(bandId);
+        allow create: if isValidId(bandId)
+          && isValidId(memberId)
+          && isOwner(memberId)
+          && isBandMember(bandId)
+          && isValidPresence(incoming(), memberId)
+          && incoming().lastSeenAt == request.time;
+        allow update: if isValidId(bandId)
+          && isValidId(memberId)
+          && isOwner(memberId)
+          && isBandMember(bandId)
+          && isValidPresence(incoming(), memberId)
+          && incoming().uid == existing().uid
+          && incoming().lastSeenAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'photoUrl', 'songId', 'versionName', 'isEditingLyrics', 'lastSeenAt'
+          ]);
+        allow delete: if isValidId(bandId)
+          && isValidId(memberId)
+          && isOwner(memberId);
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "RiffBranch",
+  "description": "A shared songwriting workspace where bands store song demos, track alternate ideas, and keep chords and lyrics organized.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

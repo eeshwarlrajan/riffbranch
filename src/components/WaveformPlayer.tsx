@@ -75,6 +75,10 @@ export function WaveformPlayer({
   const playStartCtxTimeRef = useRef<number>(0);
   const playOffsetRef = useRef<number>(0);
   const rafRef = useRef<number | null>(null);
+  const isScrubbingRef = useRef<boolean>(false);
+  const scrubStartXRef = useRef<number>(0);
+  const didDragScrubRef = useRef<boolean>(false);
+  const scrubPointerTypeRef = useRef<string>('mouse');
   const presetCacheRef = useRef<Map<DemoAudioPreset, AudioBuffer>>(new Map());
   const loopRef = useRef<boolean>(isLooping);
   loopRef.current = isLooping;
@@ -427,11 +431,15 @@ export function WaveformPlayer({
     return () => observer.disconnect();
   }, [peaks, currentTime, duration, hoverTime, resolvedTheme, settings.accent]);
 
-  const seekToTime = (targetSec: number, shouldFocusNoteComposer = false) => {
+  const seekToTime = (
+    targetSec: number,
+    shouldFocusNoteComposer = false,
+    restartAudio = true,
+  ) => {
     const safeTime = Math.max(0, Math.min(duration || 0, targetSec));
     playOffsetRef.current = safeTime;
     setCurrentTime(safeTime);
-    if (isPlaying) {
+    if (isPlaying && restartAudio) {
       void startPlaybackFrom(safeTime);
     }
     if (shouldFocusNoteComposer) {
@@ -440,18 +448,72 @@ export function WaveformPlayer({
     }
   };
 
-  const handleWaveformClick = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (!duration) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-    seekToTime(ratio * duration, settings.waveformClickMode === 'note');
+  const getTimeFromClientX = (el: HTMLDivElement, clientX: number): number => {
+    const rect = el.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    return ratio * duration;
   };
 
-  const handleWaveformMove = (event: React.MouseEvent<HTMLDivElement>) => {
+  const handleWaveformPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (!duration) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-    setHoverTime(ratio * duration);
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+
+    isScrubbingRef.current = true;
+    scrubStartXRef.current = event.clientX;
+    didDragScrubRef.current = false;
+    scrubPointerTypeRef.current = event.pointerType;
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Ignore pointer capture errors on unsupported browsers
+    }
+    seekToTime(getTimeFromClientX(event.currentTarget, event.clientX), false, false);
+  };
+
+  const handleWaveformPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!duration) return;
+    const targetSec = getTimeFromClientX(event.currentTarget, event.clientX);
+    if (event.pointerType !== 'touch') {
+      setHoverTime(targetSec);
+    }
+    if (!isScrubbingRef.current) return;
+    if (Math.abs(event.clientX - scrubStartXRef.current) > 4) {
+      didDragScrubRef.current = true;
+    }
+    seekToTime(targetSec, false, false);
+  };
+
+  const finishWaveformScrub = (
+    event: React.PointerEvent<HTMLDivElement>,
+    allowNoteComposer: boolean,
+  ) => {
+    if (!isScrubbingRef.current) return;
+    isScrubbingRef.current = false;
+    try {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+    } catch {
+      // Ignore release errors
+    }
+
+    const targetSec = getTimeFromClientX(event.currentTarget, event.clientX);
+    const pointerType = scrubPointerTypeRef.current;
+    const isTouchInput =
+      pointerType === 'touch' ||
+      pointerType === 'pen' ||
+      (typeof window !== 'undefined' &&
+        window.matchMedia?.('(pointer: coarse)').matches);
+    const shouldOpenNote =
+      allowNoteComposer &&
+      !isTouchInput &&
+      !didDragScrubRef.current &&
+      settings.waveformClickMode === 'note';
+
+    seekToTime(targetSec, shouldOpenNote, true);
+    if (isTouchInput) {
+      setHoverTime(null);
+    }
   };
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -848,10 +910,14 @@ export function WaveformPlayer({
               <div
                 ref={containerRef}
                 data-testid="waveform-surface"
-                onClick={handleWaveformClick}
-                onMouseMove={handleWaveformMove}
-                onMouseLeave={() => setHoverTime(null)}
-                className="relative cursor-crosshair select-none"
+                onPointerDown={handleWaveformPointerDown}
+                onPointerMove={handleWaveformPointerMove}
+                onPointerUp={(e) => finishWaveformScrub(e, true)}
+                onPointerCancel={(e) => finishWaveformScrub(e, false)}
+                onPointerLeave={() => {
+                  if (!isScrubbingRef.current) setHoverTime(null);
+                }}
+                className="relative cursor-crosshair select-none touch-none"
               >
                 <canvas ref={canvasRef} className="block w-full h-[84px]" />
                 {notes.map((note) => {
@@ -893,9 +959,12 @@ export function WaveformPlayer({
 
             <div className="mt-4 flex items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
               <span>
-                {settings.waveformClickMode === 'note'
-                  ? 'Click anywhere on the waveform to scrub or leave a timestamped note.'
-                  : 'Click anywhere on the waveform to scrub.'}
+                <span className="sm:hidden">Drag to scrub. Tap + Note to pin feedback.</span>
+                <span className="hidden sm:inline">
+                  {settings.waveformClickMode === 'note'
+                    ? 'Click anywhere on the waveform to scrub or leave a timestamped note.'
+                    : 'Click anywhere on the waveform to scrub.'}
+                </span>
               </span>
               <button
                 type="button"

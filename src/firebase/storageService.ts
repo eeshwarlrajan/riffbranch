@@ -60,6 +60,7 @@ function runResumableUpload(
         onProgress(Math.max(0, Math.min(100, pct)));
       },
       (error) => {
+        console.warn('Band room file upload failed:', storagePath, error);
         reject(new Error(getFriendlyUploadError(error)));
       },
       async () => {
@@ -68,6 +69,7 @@ function runResumableUpload(
           onProgress?.(100);
           resolve({ storagePath, downloadUrl });
         } catch (error) {
+          console.warn('Band room download link lookup failed:', storagePath, error);
           reject(new Error(getFriendlyUploadError(error)));
         }
       },
@@ -82,18 +84,21 @@ export function getFriendlyUploadError(error: unknown): string {
       : '';
 
   if (code.includes('unauthorized') || code.includes('permission')) {
-    return 'You do not have permission to share files in this band room.';
+    return 'File sharing is blocked by your band room permissions. It is saved only on this device.';
+  }
+  if (code.includes('bucket-not-found') || code.includes('project-not-found')) {
+    return 'Band room file sharing is not turned on yet. This file is saved only on this device.';
   }
   if (code.includes('canceled')) {
-    return 'Upload was canceled.';
+    return 'Upload was canceled. This file is saved only on this device.';
   }
   if (code.includes('quota-exceeded')) {
-    return 'The band room file space is currently full.';
+    return 'The band room file space is currently full. This file is saved only on this device.';
   }
   if (code.includes('retry-limit-exceeded') || code.includes('network')) {
-    return 'Connection interrupted while uploading. Please try again.';
+    return 'Could not reach band room file sharing (check that it is enabled and online). Saved only on this device.';
   }
-  return 'Could not share this file to your band room yet. It is still saved on this device.';
+  return 'Could not share this file to your band room yet. It is saved only on this device.';
 }
 
 export function uploadAudioFile({

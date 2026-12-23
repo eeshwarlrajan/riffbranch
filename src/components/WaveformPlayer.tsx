@@ -53,6 +53,7 @@ export function WaveformPlayer({
   const [isLooping, setIsLooping] = useState<boolean>(settings.loopByDefault);
   const [isLoadingAudio, setIsLoadingAudio] = useState<boolean>(false);
   const [audioError, setAudioError] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadStatus, setUploadStatus] = useState<{ label: string; progress: number } | null>(null);
 
   const [isRecording, setIsRecording] = useState<boolean>(false);
@@ -234,6 +235,10 @@ export function WaveformPlayer({
   }, [togglePlayPause, settings.spacebarPlayback]);
 
   useEffect(() => {
+    setUploadError(null);
+  }, [versionId]);
+
+  useEffect(() => {
     let cancelled = false;
     stopPlayback(true);
     setAudioError(null);
@@ -287,7 +292,9 @@ export function WaveformPlayer({
 
           if (!blob) {
             throw new Error(
-              'This audio clip is not available on this device yet. Upload or record a fresh take.',
+              onUploadAudio
+                ? 'This audio clip was only saved on the device that uploaded it. Re-upload or record a fresh take to share it with your band room.'
+                : 'This audio clip is not available on this device yet. Upload or record a fresh take.',
             );
           }
           const arrayBuffer = await blob.arrayBuffer();
@@ -522,6 +529,7 @@ export function WaveformPlayer({
     if (!file) return;
 
     setAudioError(null);
+    setUploadError(null);
     setIsLoadingAudio(true);
     try {
       const arrayBuffer = await file.arrayBuffer();
@@ -550,6 +558,7 @@ export function WaveformPlayer({
           const uploaded = await onUploadAudio(file, storageKey, file.name, (progress) => {
             setUploadStatus({ label: 'Uploading audio…', progress });
           });
+          setUploadError(null);
           onAudioUpdated({
             ...baseAudio,
             storagePath: uploaded.storagePath,
@@ -557,10 +566,10 @@ export function WaveformPlayer({
           });
         } catch (uploadErr) {
           onAudioUpdated(baseAudio);
-          setAudioError(
+          setUploadError(
             uploadErr instanceof Error
               ? uploadErr.message
-              : 'Could not share this audio take yet. It is still saved on this device.',
+              : 'Could not share this audio take yet. It is saved only on this device.',
           );
         } finally {
           setUploadStatus(null);
@@ -654,6 +663,7 @@ export function WaveformPlayer({
                   setUploadStatus({ label: 'Uploading voice memo…', progress });
                 },
               );
+              setUploadError(null);
               onAudioUpdated({
                 ...baseAudio,
                 storagePath: uploaded.storagePath,
@@ -661,10 +671,10 @@ export function WaveformPlayer({
               });
             } catch (uploadErr) {
               onAudioUpdated(baseAudio);
-              setAudioError(
+              setUploadError(
                 uploadErr instanceof Error
                   ? uploadErr.message
-                  : 'Could not share this voice memo yet. It is still saved on this device.',
+                  : 'Could not share this voice memo yet. It is saved only on this device.',
               );
             } finally {
               setUploadStatus(null);
@@ -843,6 +853,15 @@ export function WaveformPlayer({
             />
           </div>
         </div>
+      )}
+
+      {uploadError && (
+        <p
+          role="alert"
+          className="mt-4 text-xs text-[var(--text-primary)] bg-[var(--bg-elevated)] border border-[var(--accent-border)] rounded-md px-3.5 py-2.5"
+        >
+          {uploadError}
+        </p>
       )}
 
       {audioError && (
